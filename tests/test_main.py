@@ -115,3 +115,53 @@ def test_heartbeat_after_interval(monkeypatch, tmp_path):
     assert sent == []
     monitor.tick(now=start + 150)
     assert sent == ["Монітор працює"]
+
+def test_failures_and_blind_flag_persist_between_runs(monkeypatch, tmp_path):
+    P = main.PROBLEM
+    sent = patch(monkeypatch, [P, P, P])
+    main.Monitor("u", "k", 2, tmp_path / "state.json", 10**9).tick()
+    assert sent == []
+    second = main.Monitor("u", "k", 2, tmp_path / "state.json", 10**9)
+    assert second.failures == 1  # лічильник пережив «перезапуск»
+    second.tick()
+    assert len(sent) == 1 and "осліп" in sent[0]
+    third = main.Monitor("u", "k", 2, tmp_path / "state.json", 10**9)
+    assert third.blind_sent is True
+    third.tick()
+    assert len(sent) == 1  # другий раз «осліп» не надсилається
+
+
+def set_main_env(monkeypatch, tmp_path):
+    monkeypatch.chdir(tmp_path)  # monitor.log створюється в поточній папці
+    monkeypatch.setenv("WATCH_URL", "https://example.com/film")
+    monkeypatch.setenv("TITLE_KEYWORD", "Месники")
+    monkeypatch.setenv("STATE_FILE", str(tmp_path / "state.json"))
+    monkeypatch.setenv("GITHUB_OUTPUT", str(tmp_path / "gh_output.txt"))
+
+
+def test_main_once_first_run_sends_start_only_once(monkeypatch, tmp_path):
+    set_main_env(monkeypatch, tmp_path)
+    sent = patch(monkeypatch, [main.NO_SESSIONS, main.NO_SESSIONS])
+    assert main.main(["--once"]) == 0
+    assert sent == ["Монітор запущено"]
+    assert main.main(["--once"]) == 0
+    assert sent == ["Монітор запущено"]  # другий запуск не повторює «запущено»
+    assert not (tmp_path / "gh_output.txt").exists()
+
+
+def test_main_once_sessions_sets_done_output_and_stops_notifying(monkeypatch, tmp_path):
+    set_main_env(monkeypatch, tmp_path)
+    sent = patch(monkeypatch, [main.SESSIONS])
+    assert main.main(["--once"]) == 0
+    assert any("сеанси" in text for text in sent)
+    assert "done=true" in (tmp_path / "gh_output.txt").read_text(encoding="utf-8")
+    count = len(sent)
+    assert main.main(["--once"]) == 0  # стан «вже надіслано»: нічого не робить
+    assert len(sent) == count
+
+
+def test_main_returns_1_without_config(monkeypatch, tmp_path):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("WATCH_URL", "")
+    monkeypatch.setenv("TITLE_KEYWORD", "")
+    assert main.main(["--once"]) == 1

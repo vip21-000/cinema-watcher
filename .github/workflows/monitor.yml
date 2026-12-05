@@ -41,7 +41,7 @@ jobs:
           WATCH_URL: https://vkino.com.ua/ua/show/11220-mesniki-shodzhennya-doktora-duma-avengers-doomsday/ternopol
           TITLE_KEYWORD: Месники
           MAX_FAILURES: "3"
-          HEARTBEAT_HOURS: "24"
+          HEARTBEAT_HOURS: "72"
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_IDS: ${{ secrets.TELEGRAM_CHAT_IDS }}
         run: python main.py --once
